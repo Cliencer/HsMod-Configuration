@@ -1,92 +1,88 @@
-name: Build and Publish
+name: Build and Publish Single-File Portable
 
 on:
   workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish GitHub Release"
+        type: boolean
+        default: true
+  push:
+    branches:
+      - v2
+    paths-ignore:
+      - "README.md"
+      - "img/**"
+
+permissions:
+  contents: write
 
 jobs:
-  build:
+  build-windows:
+    name: Windows Single-File EXE (x64)
     runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-    
-    - name: Generate release tag
-      id: tag
-      run: |
-        $content = Get-Content ./HsmodConfiguration/HsmodConfiguration.csproj -Raw
-        if ($content -match '<ApplicationDisplayVersion>(.*?)</ApplicationDisplayVersion>') {
-          $version = $matches[1].Trim()
-          Write-Output "Extracted version: $version"
-          echo "VERSION=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-        } else {
-          Write-Error "Failed to extract version from csproj file"
-          exit 1
-        }
-    
-    - name: .NET MAUI Build
-      run: |
-        dotnet publish ./HsmodConfiguration/HsmodConfiguration.csproj `
-          --configuration Release `
-          --verbosity minimal `
-          --framework net8.0-windows10.0.19041.0 `
-          --runtime win-x64 `
-          --output ./HsMod_Configuration `
-          -p:WindowsAppSdkBootstrapInitialize=false `
-          -p:WindowsAppSDKSelfContained=false `
-          -p:PublishAppxPackage=false `
-          -p:UseMaui=true `
-          -p:WindowsPackageType=None `
-          -p:EnableMsixTooling=false
-          
-    - name: Clean File
-      run: |
-          Set-Location ./HsMod_Configuration
-          $languageFolders = @(
-          "af-ZA", "am-ET", "ar", "ar-SA", "as-IN", "az-Latn-AZ", "bg-BG", "bn-IN", "bs-Latn-BA", 
-          "ca", "ca-ES", "ca-Es-VALENCIA", "cs", "cs-CZ", "cy-GB", "da", "da-DK", "de", "de-DE", 
-          "el", "el-GR", "en-GB", "en-us", "es", "es-ES", "es-MX", "et-EE", "eu-ES", "fa-IR", 
-          "fi", "fi-FI", "fil-PH", "fr", "fr-CA", "fr-FR", "ga-IE", "gd-gb", "gl-ES", "gu-IN", 
-          "he", "he-IL", "hi", "hi-IN", "hr", "hr-HR", "hu", "hu-HU", "hy-AM", "id", "id-ID", 
-          "is-IS", "it", "it-IT", "ja", "ja-JP", "ka-GE", "kk-KZ", "km-KH", "kn-IN", "ko", 
-          "ko-KR", "kok-IN", "lb-LU", "lo-LA", "lt-LT", "lv-LV", "mi-NZ", "mk-MK", "ml-IN", 
-          "mr-IN", "ms", "ms-MY", "mt-MT", "nb", "nb-NO", "ne-NP", "nl", "nl-NL", "nn-NO", 
-          "or-IN", "pa-IN", "pl", "pl-PL", "pt", "pt-BR", "pt-PT", "quz-PE", "ro", "ro-RO", 
-          "ru", "ru-RU", "sk", "sk-SK", "sl-SI", "sq-AL", "sr-Cyrl-BA", "sr-Cyrl-RS", 
-          "sr-Latn-RS", "sv", "sv-SE", "ta-IN", "te-IN", "th", "th-TH", "tr", "tr-TR", "tt-RU", 
-          "ug-CN", "uk", "uk-UA", "ur-PK", "uz-Latn-UZ", "vi", "vi-VN", "zh-CN", "zh-Hans", 
-          "zh-Hant", "zh-HK", "zh-TW")
-          $specificFolders = @("Components", "HsmodConfiguration.exe.WebView2", "Microsoft.UI.Xaml", "Platforms")
-          $foldersToDelete = $languageFolders + $specificFolders
-          Write-Output "开始删除文件夹..."
-          foreach ($folder in $foldersToDelete) {
-          if (Test-Path $folder) {
-            Remove-Item -Path $folder -Recurse -Force -ErrorAction SilentlyContinue
-          }
-          }
-          Write-Output "开始删除文件..."
-          $fileTypes = @("*.png", "*.txt", "*.ttf", "*.winmd", "*.ico")
-          foreach ($type in $fileTypes) {
-          if (Test-Path $type) {
-            Remove-Item -Path $type -Force -ErrorAction SilentlyContinue
-          }
-          }
-          Set-Location $env:GITHUB_WORKSPACE
-        
-          Write-Output "清理完成"
-    - name: Create ZIP package (if needed)
-      run: Compress-Archive -Path ./HsMod_Configuration -DestinationPath ./HsModConfiguration.zip
-    
-    - name: Create Release
-      id: create_release
-      uses: softprops/action-gh-release@v2
-      env:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Extract version
+        id: meta
+        shell: pwsh
+        run: |
+          $conf = Get-Content ./src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $ver = $conf.version
+          Write-Output "Version: $ver"
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Install frontend dependencies & build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build single-file portable executable
+        run: cargo build --release --manifest-path src-tauri/Cargo.toml
+
+      - name: Inspect binary size & prepare artifact
+        shell: pwsh
+        run: |
+          $exe = "./src-tauri/target/release/HsModConfiguration.exe"
+          $item = Get-Item $exe
+          $mb = [math]::Round($item.Length / 1MB, 2)
+          Write-Output "Single-file EXE size: $mb MB ($($item.Length) bytes)"
+          Copy-Item $exe ./HsModConfiguration.exe
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HsModConfiguration-win-x64
+          path: ./HsModConfiguration.exe
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
+        uses: softprops/action-gh-release@v2
+        env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ steps.tag.outputs.VERSION }}
-        name: Release ${{ steps.tag.outputs.VERSION }}
-        files: ./HsModConfiguration.zip  
-        prerelease: false
-        make_latest: true
-        generate_release_notes: true
+        with:
+          tag_name: v${{ steps.meta.outputs.VERSION }}
+          name: Release v${{ steps.meta.outputs.VERSION }}
+          files: ./HsModConfiguration.exe
+          prerelease: false
+          make_latest: true
+          generate_release_notes: true
