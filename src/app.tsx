@@ -15,6 +15,7 @@ import { NAV_ITEMS, type PageId } from "./data/catalog";
 import { ConfigRow } from "./components/ConfigControl";
 import {
   IconChart,
+  IconExternal,
   IconGitHub,
   IconKeyboard,
   IconLayers,
@@ -24,6 +25,7 @@ import {
   IconSave,
   IconSearch,
   IconSettings,
+  IconSmartphone,
   IconSparkles,
   IconSun,
   IconSwords,
@@ -40,6 +42,9 @@ import { GeneralPage } from "./pages/GeneralPage";
 import { ShortcutsPage } from "./pages/ShortcutsPage";
 import { SimulationPage } from "./pages/SimulationPage";
 import { SkinsPage } from "./pages/SkinsPage";
+
+const PROMO_TEXT = "手机版炉石插件下载，无需root即可使用！";
+const PROMO_URL = "https://b23.tv/Wc79XGq";
 
 const EMPTY_GAME: GameInfo = {
   gamePath: "",
@@ -721,6 +726,23 @@ export function App() {
             </button>
           </div>
         </header>
+
+        <button
+          type="button"
+          class="promo-banner"
+          onClick={() =>
+            api.openTarget(PROMO_URL).catch((e) => pushToast("error", String(e)))
+          }
+          title={`点击在默认浏览器中打开 ${PROMO_URL}`}
+        >
+          <span class="promo-banner-icon">
+            <IconSmartphone size={15} />
+          </span>
+          <span class="promo-banner-text">{PROMO_TEXT}</span>
+          <span class="promo-banner-cta">
+            前往查看 <IconExternal size={12} />
+          </span>
+        </button>
 
         <main class="content-scroll" ref={contentScrollRef}>
           {searchResults ? (

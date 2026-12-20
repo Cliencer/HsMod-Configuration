@@ -210,3 +210,10 @@ export const IconImage = (p: IconProps) => (
     <polyline points="21 15 16 10 5 21" />
   </Svg>
 );
+
+export const IconSmartphone = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="6" y="2" width="12" height="20" rx="2" />
+    <line x1="12" y1="18" x2="12.01" y2="18" />
+  </Svg>
+);

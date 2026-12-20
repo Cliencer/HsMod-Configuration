@@ -405,6 +405,67 @@ textarea {
   flex-shrink: 0;
 }
 
+.promo-banner {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 22px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(90deg, var(--accent-soft) 0%, var(--info-soft) 100%);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  z-index: 14;
+  transition: background-color 180ms ease, filter 180ms ease;
+}
+
+.promo-banner:hover {
+  background: linear-gradient(90deg, var(--accent-soft-hover) 0%, var(--info-soft) 100%);
+}
+
+.promo-banner:active {
+  filter: brightness(0.97);
+}
+
+.promo-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.promo-banner-text {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  color: var(--text-primary);
+}
+
+.promo-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  transition: transform 200ms var(--ease-spring), border-color 160ms ease;
+}
+
+.promo-banner:hover .promo-banner-cta {
+  transform: translateX(3px);
+  border-color: var(--accent);
+}
+
 .topbar-title-group {
   display: flex;
   flex-direction: column;
@@ -1353,7 +1414,7 @@ textarea {
    ========================================================================== */
 .toast-stack {
   position: fixed;
-  top: 72px;
+  top: 108px;
   right: 20px;
   z-index: 120;
   display: flex;
