@@ -150,3 +150,16 @@ pub struct ModTextureItem {
     pub is_signature: bool,
     pub size: u64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_notes: String,
+    pub release_url: String,
+    pub download_url: String,
+    pub asset_name: String,
+    pub size: u64,
+}

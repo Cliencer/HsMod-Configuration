@@ -3,10 +3,13 @@ pub mod commands;
 pub mod hsmod_client;
 pub mod installer;
 pub mod models;
+pub mod self_update;
 pub mod system;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    self_update::cleanup_old_updater_artifacts();
+
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             commands::check_alive,
@@ -32,6 +35,8 @@ pub fn run() {
             commands::pick_and_import_mod_textures,
             commands::delete_mod_texture,
             commands::open_target,
+            commands::check_app_update,
+            commands::install_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running HsMod Configuration");

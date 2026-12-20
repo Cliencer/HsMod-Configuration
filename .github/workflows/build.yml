@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 2.0)"
+        description: "Release version (e.g. 2.0.1)"
         type: string
-        default: "2.0"
+        default: "2.0.1"
       create_release:
         description: "Publish GitHub Release"
         type: boolean

@@ -3,6 +3,7 @@ import {
   api,
   isTauri,
   type AliveResponse,
+  type AppUpdateInfo,
   type BgStatRecord,
   type ConfigItem,
   type GameInfo,
@@ -15,6 +16,7 @@ import { NAV_ITEMS, type PageId } from "./data/catalog";
 import { ConfigRow } from "./components/ConfigControl";
 import {
   IconChart,
+  IconDownload,
   IconExternal,
   IconGitHub,
   IconKeyboard,
@@ -32,6 +34,7 @@ import {
   IconTerminal,
   IconX,
 } from "./components/Icons";
+import { AppUpdateModal } from "./components/AppUpdateModal";
 import { InstallModal } from "./components/InstallModal";
 import { KeyCaptureModal } from "./components/KeyCaptureModal";
 import { ToastStack, type ToastItem } from "./components/Toast";
@@ -43,6 +46,7 @@ import { ShortcutsPage } from "./pages/ShortcutsPage";
 import { SimulationPage } from "./pages/SimulationPage";
 import { SkinsPage } from "./pages/SkinsPage";
 
+const APP_VERSION = "2.0.1";
 const PROMO_TEXT = "手机版炉石插件下载，无需root即可使用！";
 const PROMO_URL = "https://b23.tv/Wc79XGq";
 
@@ -112,6 +116,11 @@ export function App() {
   const [mirrorPrefix, setMirrorPrefix] = useState(
     () => localStorage.getItem("hsmod_mirror") || ""
   );
+  const [appUpdate, setAppUpdate] = useState<AppUpdateInfo | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updatingApp, setUpdatingApp] = useState(false);
+  const [appUpdateProgress, setAppUpdateProgress] = useState<InstallProgress | null>(null);
+  const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeq = useRef(0);
 
@@ -146,14 +155,19 @@ export function App() {
     localStorage.setItem("hsmod_mirror", mirrorPrefix);
   }, [mirrorPrefix]);
 
-  // Listen to installer progress events from Rust
+  // Listen to installer & app self-updater progress events from Rust
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
+    let unlistenInstall: (() => void) | null = null;
+    let unlistenAppUpdate: (() => void) | null = null;
     api.listenInstallProgress((p) => setInstallProgress(p)).then((fn) => {
-      unlisten = fn;
+      unlistenInstall = fn;
+    });
+    api.listenAppUpdateProgress((p) => setAppUpdateProgress(p)).then((fn) => {
+      unlistenAppUpdate = fn;
     });
     return () => {
-      unlisten?.();
+      unlistenInstall?.();
+      unlistenAppUpdate?.();
     };
   }, []);
 
@@ -287,6 +301,58 @@ export function App() {
     [host, port, gameInfo.gamePath, loadOffline, pushToast, refreshBgStats]
   );
 
+  const handleCheckAppUpdate = useCallback(
+    async (manual = false) => {
+      if (checkingAppUpdate) return;
+      setCheckingAppUpdate(true);
+      try {
+        const info = await api.checkAppUpdate();
+        setAppUpdate(info);
+        if (info.hasUpdate) {
+          const skipped = localStorage.getItem("hsmod_skipped_app_version");
+          if (manual || skipped !== info.latestVersion) {
+            setUpdateModalOpen(true);
+          }
+        } else if (manual) {
+          pushToast("success", `当前已是最新版本 v${info.currentVersion}`);
+        }
+      } catch (e) {
+        if (manual) {
+          pushToast("error", String(e));
+        }
+      } finally {
+        setCheckingAppUpdate(false);
+      }
+    },
+    [checkingAppUpdate, pushToast]
+  );
+
+  const handleInstallAppUpdate = useCallback(async () => {
+    if (!appUpdate || !appUpdate.downloadUrl || updatingApp) return;
+    setUpdatingApp(true);
+    setAppUpdateProgress({ step: "准备更新", percent: 3, detail: "初始化下载..." });
+    try {
+      await api.installAppUpdate(appUpdate.downloadUrl, mirrorPrefix);
+      if (!isTauri()) {
+        pushToast("success", `预览模式：模拟自动更新至 v${appUpdate.latestVersion} 完成`);
+        setUpdateModalOpen(false);
+      }
+    } catch (e) {
+      pushToast("error", String(e));
+    } finally {
+      setUpdatingApp(false);
+    }
+  }, [appUpdate, mirrorPrefix, pushToast, updatingApp]);
+
+  const handleSkipAppUpdate = useCallback(
+    (version: string) => {
+      localStorage.setItem("hsmod_skipped_app_version", version);
+      setUpdateModalOpen(false);
+      pushToast("info", `已暂时忽略 v${version} 弹窗提醒，仍可随时点击顶部按钮更新`);
+    },
+    [pushToast]
+  );
+
   // Initial startup bootstrap
   useEffect(() => {
     (async () => {
@@ -300,6 +366,16 @@ export function App() {
       api
         .checkLatestRelease()
         .then(setLatestRelease)
+        .catch(() => {});
+      api
+        .checkAppUpdate()
+        .then((info) => {
+          setAppUpdate(info);
+          const skipped = localStorage.getItem("hsmod_skipped_app_version");
+          if (info.hasUpdate && skipped !== info.latestVersion) {
+            setUpdateModalOpen(true);
+          }
+        })
         .catch(() => {});
       await connectAndSync(host, port, gInfo.gamePath, true);
     })();
@@ -552,7 +628,19 @@ export function App() {
           <img src="/appicon.png" alt="HsMod" class="brand-logo" />
           <div class="brand-text">
             <div class="brand-title">HsMod 配置器</div>
-            <div class="brand-subtitle">v2.0 · 适配 HsMod 13.1</div>
+            <button
+              type="button"
+              class="brand-version-btn"
+              disabled={checkingAppUpdate}
+              onClick={() => handleCheckAppUpdate(true)}
+              title="点击检查管理器更新"
+            >
+              {checkingAppUpdate
+                ? `v${APP_VERSION} · 检查更新中...`
+                : appUpdate?.hasUpdate
+                  ? `v${APP_VERSION} → v${appUpdate.latestVersion}`
+                  : `v${APP_VERSION} · 检查更新`}
+            </button>
           </div>
         </div>
 
@@ -682,6 +770,17 @@ export function App() {
           </div>
 
           <div class="topbar-actions">
+            {appUpdate?.hasUpdate && (
+              <button
+                type="button"
+                class="update-pill-btn"
+                onClick={() => setUpdateModalOpen(true)}
+                title={`点击自动更新至 v${appUpdate.latestVersion}`}
+              >
+                <IconDownload size={13} /> 发现新版 v{appUpdate.latestVersion}
+              </button>
+            )}
+
             <button
               type="button"
               class="icon-btn"
@@ -934,6 +1033,19 @@ export function App() {
         onInstall={handleInstall}
         onUninstall={handleUninstall}
         onClose={() => setInstallOpen(false)}
+      />
+
+      <AppUpdateModal
+        open={updateModalOpen}
+        info={appUpdate}
+        updating={updatingApp}
+        progress={appUpdateProgress}
+        mirrorPrefix={mirrorPrefix}
+        onMirrorChange={setMirrorPrefix}
+        onUpdate={handleInstallAppUpdate}
+        onSkipVersion={handleSkipAppUpdate}
+        onOpenReleasePage={(url) => api.openTarget(url)}
+        onClose={() => setUpdateModalOpen(false)}
       />
 
       <ToastStack

@@ -1,9 +1,10 @@
 use crate::hsmod_client;
 use crate::installer;
 use crate::models::{
-    AliveResponse, BgStatRecord, ConfigPayload, GameInfo, InstallOptions, ModTextureItem,
-    ReleaseInfo, SaveConfigItem, SaveResult, SkinsDatabase,
+    AliveResponse, AppUpdateInfo, BgStatRecord, ConfigPayload, GameInfo, InstallOptions,
+    ModTextureItem, ReleaseInfo, SaveConfigItem, SaveResult, SkinsDatabase,
 };
+use crate::self_update;
 use crate::system;
 use tauri::AppHandle;
 
@@ -170,4 +171,18 @@ pub fn delete_mod_texture(game_path: String, file_name: String) -> Result<(), St
 #[tauri::command]
 pub fn open_target(target: String) -> Result<(), String> {
     system::open_target(&target)
+}
+
+#[tauri::command]
+pub async fn check_app_update() -> Result<AppUpdateInfo, String> {
+    self_update::check_app_update().await
+}
+
+#[tauri::command]
+pub async fn install_app_update(
+    app: AppHandle,
+    download_url: String,
+    mirror_prefix: String,
+) -> Result<(), String> {
+    self_update::download_and_install_update(app, download_url, mirror_prefix).await
 }

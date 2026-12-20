@@ -1,6 +1,6 @@
 [package]
 name = "hsmod-configuration"
-version = "2.0.0"
+version = "2.0.1"
 description = "Lightweight modern configuration manager for Hearthstone HsMod"
 authors = ["Cliencer"]
 edition = "2021"

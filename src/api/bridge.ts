@@ -103,6 +103,17 @@ export interface ModTextureItem {
   size: number;
 }
 
+export interface AppUpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseNotes: string;
+  releaseUrl: string;
+  downloadUrl: string;
+  assetName: string;
+  size: number;
+}
+
 export const isTauri = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -112,6 +123,7 @@ let mockConfigStore: ConfigItem[] | null = null;
 let mockHsSkinsCfg: string | null = null;
 let mockTextures: ModTextureItem[] | null = null;
 let mockInstallListeners: ((p: InstallProgress) => void)[] = [];
+let mockAppUpdateListeners: ((p: InstallProgress) => void)[] = [];
 
 async function getDevMock() {
   if (!import.meta.env.DEV) {
@@ -339,5 +351,40 @@ export const api = {
     if (target.startsWith("http")) {
       window.open(target, "_blank", "noopener,noreferrer");
     }
+  },
+
+  async checkAppUpdate(): Promise<AppUpdateInfo> {
+    if (isTauri()) {
+      return invoke<AppUpdateInfo>("check_app_update");
+    }
+    return (await getDevMock()).MOCK_APP_UPDATE;
+  },
+
+  async installAppUpdate(downloadUrl: string, mirrorPrefix: string): Promise<void> {
+    if (isTauri()) {
+      return invoke<void>("install_app_update", { downloadUrl, mirrorPrefix });
+    }
+    const steps: InstallProgress[] = [
+      { step: "连接下载服务器", percent: 10, detail: "正在请求最新版本程序..." },
+      { step: "正在下载最新版本", percent: 48, detail: "已下载 1.68 MB / 3.38 MB" },
+      { step: "正在下载最新版本", percent: 86, detail: "已下载 3.38 MB / 3.38 MB" },
+      { step: "校验更新包完整性", percent: 92, detail: "检查可执行文件签名与大小..." },
+      { step: "正在替换并重启程序", percent: 98, detail: "即将自动启动新版本..." },
+      { step: "更新完成，正在重启", percent: 100, detail: "预览模式下已模拟完成替换" },
+    ];
+    for (const s of steps) {
+      mockAppUpdateListeners.forEach((fn) => fn(s));
+      await new Promise((r) => setTimeout(r, 240));
+    }
+  },
+
+  async listenAppUpdateProgress(cb: (p: InstallProgress) => void): Promise<UnlistenFn> {
+    if (isTauri()) {
+      return listen<InstallProgress>("app-update-progress", (e) => cb(e.payload));
+    }
+    mockAppUpdateListeners.push(cb);
+    return () => {
+      mockAppUpdateListeners = mockAppUpdateListeners.filter((f) => f !== cb);
+    };
   },
 };

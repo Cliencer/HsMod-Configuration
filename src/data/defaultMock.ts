@@ -308,3 +308,16 @@ export const MOCK_LOG = `[Info   :   BepInEx] Loading [HsMod 13.1.0.0]
 [Info   :     HsMod] BgSessionStats: loaded 8 games from history
 [Info   :     HsMod] PatchActorMod: ModData directory ready (2 custom textures)
 [Info   :     HsMod] HsMod initialized cleanly for Hearthstone 37.2.0`;
+
+export const MOCK_APP_UPDATE: import("../api/bridge").AppUpdateInfo = {
+  currentVersion: "2.0.1",
+  latestVersion: "2.0.2",
+  hasUpdate: true,
+  releaseNotes:
+    "- 优化版本检查与自动更新体验\n- 支持自定义 GitHub 加速镜像快速下载单文件 EXE\n- 修复若干界面交互细节",
+  releaseUrl: "https://github.com/Cliencer/HsMod-Configuration/releases/latest",
+  downloadUrl:
+    "https://github.com/Cliencer/HsMod-Configuration/releases/download/2.0.2/HsModConfiguration.exe",
+  assetName: "HsModConfiguration.exe",
+  size: 3548160,
+};
