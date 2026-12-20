@@ -3,12 +3,17 @@ name: Build and Publish Single-File Portable
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: "Release version (e.g. 2.0)"
+        type: string
+        default: "2.0"
       create_release:
         description: "Publish GitHub Release"
         type: boolean
         default: true
   push:
     branches:
+      - master
       - v2
     paths-ignore:
       - "README.md"
@@ -43,8 +48,13 @@ jobs:
         id: meta
         shell: pwsh
         run: |
-          $conf = Get-Content ./src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
-          $ver = $conf.version
+          $inputVer = "${{ github.event.inputs.version }}".Trim()
+          if ($inputVer) {
+            $ver = $inputVer
+          } else {
+            $conf = Get-Content ./src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+            $ver = ($conf.version -replace '\.0$', '')
+          }
           Write-Output "Version: $ver"
           "VERSION=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
@@ -75,13 +85,13 @@ jobs:
           archive: false
 
       - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
+        if: github.event_name == 'workflow_dispatch' && (inputs.create_release == true || inputs.create_release == 'true')
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: v${{ steps.meta.outputs.VERSION }}
-          name: Release v${{ steps.meta.outputs.VERSION }}
+          tag_name: ${{ steps.meta.outputs.VERSION }}
+          name: Release ${{ steps.meta.outputs.VERSION }}
           files: ./HsModConfiguration.exe
           prerelease: false
           make_latest: true
